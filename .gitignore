@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.vite/
+*.log
+
+# SentiAvatar 推理仓库与预训练权重（约 2.9GB，超出 GitHub 限制）
+SentiAvatar/
+
+# 本地测试产物
+_plank-*.png
+_tmpvrma/

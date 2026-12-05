@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VRM Avatar Runtime · 代码驱动表情与动作</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="view"></canvas>
+
+    <header id="topbar">
+      <div class="brand">
+        <span class="dot"></span>
+        <div>
+          <h1>VRM Avatar Runtime</h1>
+          <p>ARKit 52 面部参数 · 骨骼动作参数 · 代码实时驱动</p>
+        </div>
+      </div>
+      <div class="stats" id="stats">正在加载模型…</div>
+    </header>
+
+    <aside class="panel panel-left" id="panel-face">
+      <div class="panel-head">
+        <h2>面部驱动 <span class="tag">FACE</span></h2>
+        <button class="ghost" id="btn-face-reset">重置</button>
+      </div>
+
+      <div class="panel-scroll">
+        <section class="block">
+          <h3>表情预设</h3>
+          <div class="chips" id="preset-row"></div>
+        </section>
+
+        <section class="block">
+          <h3>口型 <span class="hint">按住试音</span></h3>
+          <div class="chips" id="viseme-row"></div>
+        </section>
+
+        <section class="block">
+          <h3>ARKit 52 <span class="hint" id="arkit-avail"></span></h3>
+          <div class="arkit-list" id="arkit-list"></div>
+        </section>
+      </div>
+    </aside>
+
+    <aside class="panel panel-right" id="panel-motion">
+      <div class="panel-head">
+        <h2>驱动面板 <span class="tag">CONTROL</span></h2>
+        <button class="ghost" id="btn-stop">停止</button>
+      </div>
+
+      <nav class="tabs" id="panel-tabs">
+        <button data-tab="action" class="active">动作</button>
+        <button data-tab="teacher">老师</button>
+        <button data-tab="auto">交互</button>
+        <button data-tab="hand">手型</button>
+        <button data-tab="bone">骨骼</button>
+        <button data-tab="code">代码</button>
+      </nav>
+
+      <div class="tab-panes">
+        <section class="tab-pane active" data-pane="action">
+          <div class="block">
+            <h3>动作库 <span class="hint" id="current-action">待机</span></h3>
+            <div class="actions" id="action-grid"></div>
+            <label class="row-slider">
+              <span>速度</span>
+              <input id="speed" type="range" min="0.3" max="2" step="0.05" value="1" />
+              <em id="speed-val">1.00×</em>
+            </label>
+          </div>
+          <div class="block">
+            <h3>Mixamo 动作 <span class="hint" id="mixamo-hint">拖进 FBX 即可</span></h3>
+            <div class="btn-row">
+              <input id="mixamo-file" type="file" accept=".fbx,.glb,.gltf" multiple hidden />
+              <button id="btn-mixamo-import">导入 FBX / GLB</button>
+              <button class="ghost" id="btn-mixamo-stop">停止</button>
+            </div>
+            <div class="chips" id="mixamo-clips"><span class="hint">还没有导入动作</span></div>
+            <p class="hint-line">在 mixamo.com 选好动作后下载 FBX（Without Skin 即可），拖到窗口或点导入，会自动重定向到 VRM 并保存在浏览器里，刷新不丢。</p>
+          </div>
+          <div class="block">
+            <h3>VRMA 动作 <span class="hint" id="vrma-hint">拖进 .vrma 即可</span></h3>
+            <div class="btn-row">
+              <input id="vrma-file" type="file" accept=".vrma" multiple hidden />
+              <button id="btn-vrma-import">导入 VRMA</button>
+              <button class="ghost" id="btn-vrma-stop">停止</button>
+            </div>
+            <div class="chips" id="vrma-clips"><span class="hint">还没有导入动作</span></div>
+            <p class="hint-line">VRMA 是 VRM 官方动作格式，任意 VRM 模型都能直接用，无需重定向。VRoid 官方在 BOOTH 免费提供 7 个 VRMA 动作包。</p>
+          </div>
+        </section>
+
+        <section class="tab-pane" data-pane="teacher">
+          <div class="block">
+            <h3>老师片段 <span class="hint">SentiAvatar 动捕数据</span></h3>
+            <div class="chips" id="teacher-clips"><span class="hint">加载中…</span></div>
+          </div>
+          <div class="block">
+            <h3>播放控制</h3>
+            <label class="row-slider">
+              <span>进度</span>
+              <input id="teacher-progress" type="range" min="0" max="1000" value="0" />
+              <em id="teacher-time">0.0s</em>
+            </label>
+            <p class="teacher-text" id="teacher-text"></p>
+            <div class="btn-row">
+              <button id="btn-teacher-play">播放 / 暂停</button>
+              <button class="ghost" id="btn-teacher-stop">停止</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="tab-pane" data-pane="auto">
+          <div class="block">
+            <h3>视线跟随 <span class="hint">鼠标 · 摄像头</span></h3>
+            <div class="chips" id="autonomy-row"></div>
+            <p class="hint-line">鼠标移入画面角色会看你；4 秒不动自动微扫视。开启摄像头后改为跟随镜头里的真人。</p>
+          </div>
+          <div class="block">
+            <h3>麦克风口型 <span class="hint">实时唇形同步</span></h3>
+            <div class="btn-row">
+              <button id="btn-mic">开启麦克风</button>
+            </div>
+            <label class="row-slider">
+              <span>灵敏度</span>
+              <input id="mic-gain" type="range" min="0.3" max="3" step="0.1" value="1" />
+              <em id="mic-gain-val">1.0×</em>
+            </label>
+            <div class="meter"><i id="mic-meter"></i></div>
+            <p class="hint-line" id="mic-status">未开启。开启后对麦克风说话，角色口型会跟着动。</p>
+          </div>
+          <div class="block">
+            <h3>摄像头 <span class="hint">人脸视线跟随</span></h3>
+            <div class="btn-row">
+              <button id="btn-camera">开启摄像头</button>
+            </div>
+            <p class="hint-line" id="cam-status">开启后角色会看向镜头里的你。画面只在本机处理，不上传。</p>
+          </div>
+        </section>
+
+        <section class="tab-pane" data-pane="hand">
+          <div class="block">
+            <h3>手型 <span class="hint">覆盖双手</span></h3>
+            <div class="chips" id="hand-row"></div>
+          </div>
+        </section>
+
+        <section class="tab-pane" data-pane="bone">
+          <div class="block">
+            <h3>骨骼检查器</h3>
+            <select id="bone-select"></select>
+            <div id="bone-sliders" class="bone-sliders"></div>
+            <div class="btn-row">
+              <button class="ghost" id="btn-bone-reset">重置该骨骼</button>
+              <button class="ghost" id="btn-pose-reset">回到 T-Pose</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="tab-pane" data-pane="code">
+          <div class="block">
+            <h3>AI 编排 <span class="hint">DeepSeek 生成参数</span></h3>
+            <textarea id="ai-prompt" rows="2" placeholder="例如：先鞠躬问好，然后右手比心，最后挥手告别"></textarea>
+            <div class="btn-row">
+              <button id="btn-ai-direct">生成并执行</button>
+              <span id="ai-status"></span>
+            </div>
+            <p class="hint-line">DeepSeek 返回关键帧参数（骨骼角度 / 手型 / 根位移 / 表情），执行后可把参数放进控制台二次编辑。</p>
+          </div>
+          <div class="block">
+            <h3>代码控制台 <span class="hint">全局对象 AVATAR</span></h3>
+            <textarea id="code" spellcheck="false"></textarea>
+            <div class="btn-row">
+              <button id="btn-run">运行 (Ctrl+Enter)</button>
+              <span id="code-status"></span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <section id="chat-dock" class="chat-dock">
+      <header class="chat-head">
+        <div class="chat-title">
+          <span class="chat-dot" id="chat-dot"></span>
+          <strong>对话</strong>
+          <span class="chat-state" id="chat-state">未配置</span>
+        </div>
+        <div class="chat-tools">
+          <video id="cam-preview" autoplay muted playsinline></video>
+          <button class="ghost" id="btn-camera-dock">摄像头</button>
+          <button class="ghost" id="btn-chat-set">设置</button>
+          <button class="ghost" id="btn-chat-fold" title="收起 / 展开">▾</button>
+        </div>
+      </header>
+
+      <div class="chat-log" id="chat-log"></div>
+
+      <div class="chat-compose">
+        <textarea id="chat-input" rows="2" placeholder="和我说点什么…（Enter 发送 / Shift+Enter 换行）"></textarea>
+        <div class="chat-send-col">
+          <button id="btn-chat-send">发送</button>
+          <button class="ghost" id="btn-chat-stop">停止朗读</button>
+        </div>
+      </div>
+
+      <div class="chat-settings" id="chat-settings" hidden>
+        <div class="chips" id="llm-presets"></div>
+        <label class="field"><span>接口地址</span><input id="llm-base" placeholder="/llm/v1 或 https://api.deepseek.com/v1" /></label>
+        <label class="field"><span>模型</span><input id="llm-model" placeholder="deepseek-chat" /></label>
+        <label class="field"><span>API Key</span><input id="llm-key" type="password" placeholder="sk-..." /></label>
+        <label class="field"><span>朗读语音</span><select id="tts-voice"></select></label>
+        <div class="btn-row">
+          <button class="ghost" id="btn-tts-test">试听语音</button>
+        </div>
+        <p class="hint-line" id="tts-hint">默认使用微软神经语音「晓晓」，自然少女音；合成失败会自动回退到系统语音。</p>
+        <label class="field"><span>人设提示词</span><textarea id="llm-system" rows="3"></textarea></label>
+        <div class="btn-row">
+          <button id="btn-llm-save">保存</button>
+          <button class="ghost" id="btn-llm-reset">清空对话</button>
+        </div>
+        <p class="hint-line">支持所有 OpenAI 兼容接口。Key 只保存在本机浏览器；默认走 /llm 本地代理，避免跨域。</p>
+      </div>
+    </section>
+
+    <div id="loading">
+      <div class="spinner"></div>
+      <p id="loading-text">正在加载 model.vrm …</p>
+      <div class="bar"><i id="loading-bar"></i></div>
+    </div>
+
+    <div id="toast"></div>
+    <div class="hint-bar">左键拖动旋转 · 滚轮缩放 · 右键拖动平移</div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
