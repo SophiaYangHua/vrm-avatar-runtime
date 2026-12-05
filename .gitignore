@@ -13,3 +13,9 @@ _tts-check.cjs
 
 # Pages 部署时由 worker/tts-worker.js 复制生成
 worker-pages/
+
+# 模型压缩过程的中间产物
+_model-*.vrm
+_model-*.glb
+_slim.png
+_slim-log.txt

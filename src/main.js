@@ -46,11 +46,13 @@ window.addEventListener('unhandledrejection', (e) => {
 });
 
 /* ---------------- 渲染器 / 场景 ---------------- */
+const isMobileDevice = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || window.innerWidth < 768;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+// 高分屏按 2 倍渲染会让填充率翻四倍；限制上限后画质几乎无差别，但流畅度明显提升
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileDevice ? 1.25 : 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = !isMobileDevice;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.NeutralToneMapping ?? THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
@@ -77,7 +79,7 @@ scene.add(new THREE.HemisphereLight(0xbdd4ff, 0x1a2028, 1.5));
 const keyLight = new THREE.DirectionalLight(0xffffff, 2.3);
 keyLight.position.set(1.8, 3.6, -2.6);
 keyLight.castShadow = true;
-keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.mapSize.set(1024, 1024);
 keyLight.shadow.camera.near = 0.4;
 keyLight.shadow.camera.far = 12;
 keyLight.shadow.camera.left = -2.4;
@@ -587,6 +589,7 @@ const clock = new THREE.Clock();
 let frames = 0;
 let fpsTime = 0;
 let fps = 0;
+let lowFpsStreak = 0;
 
 function animate() {
   requestAnimationFrame(animate);
@@ -629,6 +632,17 @@ function animate() {
     frames = 0;
     fpsTime = 0;
     updateStats();
+    // 持续掉帧就自动降低渲染分辨率兜底，避免中低端设备越跑越卡
+    if (fps > 0 && fps < 26) {
+      lowFpsStreak += 1;
+      if (lowFpsStreak >= 3 && renderer.getPixelRatio() > 1) {
+        renderer.setPixelRatio(Math.max(1, Number((renderer.getPixelRatio() - 0.25).toFixed(2))));
+        renderer.setSize(window.innerWidth, window.innerHeight, false);
+        lowFpsStreak = 0;
+      }
+    } else {
+      lowFpsStreak = 0;
+    }
   }
 }
 
