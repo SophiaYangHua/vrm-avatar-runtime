@@ -15,7 +15,9 @@ _tts-check.cjs
 worker-pages/
 
 # 模型压缩过程的中间产物
-_model-*.vrm
-_model-*.glb
+_model-*
 _slim.png
 _slim-log.txt
+/*.webp
+/*.png
+/*.bin
