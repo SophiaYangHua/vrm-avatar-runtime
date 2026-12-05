@@ -24,6 +24,9 @@ export const NEURAL_VOICES = [
 ];
 const DEFAULT_NEURAL = NEURAL_VOICES[0].id;
 
+// 静态托管（GitHub Pages）没有 Node 后端，改用 Cloudflare Pages 上的微软语音代理
+const REMOTE_TTS = 'https://vrm-tts.pages.dev';
+
 function isNeuralId(id) {
   return NEURAL_VOICES.some((v) => v.id === id);
 }
@@ -320,7 +323,9 @@ export class Speech {
   /** 微软神经语音：先合成 MP3，再按真实音频进度驱动口型 */
   _startNeural(sentence) {
     const token = ++this._token;
-    const url = `${this.endpoint}?text=${encodeURIComponent(sentence)}&voice=${encodeURIComponent(this.neuralVoice)}&rate=${this.rate}`;
+    // 静态部署没有本地 /tts，改走 Cloudflare Pages 上的微软语音代理（同样是晓晓音色）
+    const endpoint = this.endpoint === '/tts' && import.meta.env.PROD ? REMOTE_TTS : this.endpoint;
+    const url = `${endpoint}?text=${encodeURIComponent(sentence)}&voice=${encodeURIComponent(this.neuralVoice)}&rate=${this.rate}`;
     this.engine = 'neural';
 
     fetch(url)

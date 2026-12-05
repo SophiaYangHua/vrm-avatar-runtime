@@ -9,3 +9,7 @@ SentiAvatar/
 # 本地测试产物
 _plank-*.png
 _tmpvrma/
+_tts-check.cjs
+
+# Pages 部署时由 worker/tts-worker.js 复制生成
+worker-pages/
