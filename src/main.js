@@ -241,7 +241,10 @@ loader.load(
     if (event.total) {
       const pct = Math.min(100, Math.round((event.loaded / event.total) * 100));
       loadingBar.style.width = `${pct}%`;
-      loadingText.textContent = `正在加载 model.vrm … ${pct}%`;
+      // 下载到 100% 后还要解析 20MB 的 VRM，给用户一个“还在忙”的信号
+      loadingText.textContent = pct >= 100
+        ? '正在解析模型，马上就好 …'
+        : `正在加载 model.vrm … ${pct}%`;
     }
   },
   (err) => fail(err),

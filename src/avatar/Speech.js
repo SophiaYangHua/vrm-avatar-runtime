@@ -81,6 +81,8 @@ export class Speech {
     this.neuralSupported = typeof window !== 'undefined' && typeof fetch === 'function' && typeof Audio !== 'undefined';
     this.neuralVoice = DEFAULT_NEURAL;
     this.neuralOk = this.neuralSupported;
+    // 静态托管（GitHub Pages）没有 /tts 后端时，改用百度翻译的免费女声兜底
+    this.baiduOk = this.neuralSupported;
 
     // 回退用的浏览器语音
     this.voice = null;
@@ -334,10 +336,28 @@ export class Speech {
       .catch((err) => {
         if (token !== this._token || this._finished) return;
         this.lastError = err.message;
-        // 神经语音不可用就整体回退到浏览器内置语音，避免一直没声音
+        // 本地 /tts 不存在（静态部署）时先换百度女声，仍然失败再回退系统语音
+        if (this.baiduOk) {
+          this._startBaidu(sentence, token);
+          return;
+        }
         this.neuralOk = false;
         this._startSystem(sentence, { fromFail: true });
       });
+  }
+
+  /**
+   * 百度翻译的免费合成接口：audio 直接播放不受 CORS 限制。
+   * 音色是标准中文女声，比系统 SAPI 自然；代价是不能接 Analyser，口型退回按文字估算。
+   */
+  _startBaidu(sentence, token) {
+    this.engine = 'baidu';
+    const text = sentence.slice(0, 180);
+    const url = `https://fanyi.baidu.com/gettts?lan=zh&text=${encodeURIComponent(text)}&spd=5&source=web`;
+    this._playCrossOrigin(url, token, () => {
+      this.baiduOk = false;
+      this._startSystem(sentence, { fromFail: true });
+    });
   }
 
   _playBlob(blob, token) {
@@ -346,12 +366,27 @@ export class Speech {
     this._audioUrl = url;
     const audio = new Audio(url);
     audio.preload = 'auto';
+    this._playAudio(audio, token, true, null);
+  }
+
+  /** 跨域音频源（百度 TTS）：不接 Analyser，否则 CORS 会让整段静音 */
+  _playCrossOrigin(url, token, onFail) {
+    this._releaseAudio();
+    const audio = new Audio();
+    audio.preload = 'auto';
+    // 百度接口会按 Referer 拒绝外站请求，必须让浏览器不发送它
+    audio.referrerPolicy = 'no-referrer';
+    audio.src = url;
+    this._playAudio(audio, token, false, onFail);
+  }
+
+  _playAudio(audio, token, analysable, onFail) {
     audio.volume = 1;
 
     // AudioContext 处于运行状态时才接分析节点：
     // 挂到 suspended 的上下文里会让整段音频静音，宁可退回按文字估算口型。
     const ctx = this._audioCtx;
-    if (ctx && this._analyser && ctx.state === 'running') {
+    if (analysable && ctx && this._analyser && ctx.state === 'running') {
       try {
         this._audioSrc = ctx.createMediaElementSource(audio);
         this._audioSrc.connect(this._analyser);
@@ -361,6 +396,18 @@ export class Speech {
       }
     }
 
+    const fail = (msg) => {
+      if (token !== this._token) return;
+      this.lastError = msg;
+      this._releaseAudio();
+      if (onFail) {
+        onFail();
+      } else {
+        this.neuralOk = false;
+        this._startSystem(this.currentText, { fromFail: true });
+      }
+    };
+
     audio.onloadedmetadata = () => {
       if (token !== this._token) return;
       this.startedAt = performance.now();
@@ -369,21 +416,10 @@ export class Speech {
     audio.onended = () => {
       if (token === this._token) this._endSentence();
     };
-    audio.onerror = () => {
-      if (token !== this._token) return;
-      this.lastError = 'audio error';
-      this._releaseAudio();
-      this.neuralOk = false;
-      this._startSystem(this.currentText, { fromFail: true });
-    };
+    audio.onerror = () => fail('audio error');
 
     this.audio = audio;
-    audio.play().catch((err) => {
-      if (token !== this._token) return;
-      this.lastError = err.message || 'play blocked';
-      this._releaseAudio();
-      this._startSystem(this.currentText, { fromFail: true });
-    });
+    audio.play().catch((err) => fail(err.message || 'play blocked'));
   }
 
   _releaseAudio() {
