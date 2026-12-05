@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { asset } from '../asset.js';
 
 /**
  * Mixamo 动作播放器：
@@ -181,7 +182,7 @@ export class MixamoPlayer {
     this._restored = this._restore();
 
     // 随项目分发的内置动作，首次启动自动导入并写入 IndexedDB
-    this._builtins = [{ url: '/motions/mixamo/start-plank.fbx', label: '平板支撑' }];
+    this._builtins = [{ url: asset('motions/mixamo/start-plank.fbx'), label: '平板支撑' }];
     // 只有直接实例化时才加载；子类 VrmaPlayer 有自己的内置列表，避免误加载 FBX
     if (new.target === MixamoPlayer) {
       this._restored = this._restored.then(() => this._loadBuiltins());

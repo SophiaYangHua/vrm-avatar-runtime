@@ -1,4 +1,5 @@
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
+import { asset } from '../asset.js';
 
 /**
  * 摄像头人脸追踪（MediaPipe Face Landmarker）
@@ -60,10 +61,10 @@ export class CameraTracker {
       await this.video.play();
 
       this.statusText = '正在加载人脸模型…';
-      const fileset = await FilesetResolver.forVisionTasks('/mediapipe/wasm');
+      const fileset = await FilesetResolver.forVisionTasks(asset('mediapipe/wasm'));
       const options = {
         baseOptions: {
-          modelAssetPath: '/models/face_landmarker.task',
+          modelAssetPath: asset('models/face_landmarker.task'),
           delegate: 'GPU',
         },
         runningMode: 'VIDEO',

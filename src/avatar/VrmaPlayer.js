@@ -6,6 +6,7 @@ import {
   createVRMAnimationClip,
 } from '@pixiv/three-vrm-animation';
 import { MixamoPlayer } from './MixamoPlayer.js';
+import { asset } from '../asset.js';
 
 const FPS = 30;
 const MAX_FRAMES = 4000;
@@ -23,10 +24,10 @@ export class VrmaPlayer extends MixamoPlayer {
     // - VRMA_sample：three-vrm 官方示例（pixiv/three-vrm, MIT）
     // - idle-maid / idle-sitting / grabbed：Desktop Homunculus 官方素材包 @hmcs/assets（MIT AND CC-BY-4.0）
     this._builtins = opts.builtins || [
-      '/motions/vrma/VRMA_sample.vrma',
-      '/motions/vrma/idle-maid.vrma',
-      '/motions/vrma/idle-sitting.vrma',
-      '/motions/vrma/grabbed.vrma',
+      asset('motions/vrma/VRMA_sample.vrma'),
+      asset('motions/vrma/idle-maid.vrma'),
+      asset('motions/vrma/idle-sitting.vrma'),
+      asset('motions/vrma/grabbed.vrma'),
     ];
 
     // 动画可能带 lookAt 轨道，提前建好代理避免 three-vrm 每次导入都警告

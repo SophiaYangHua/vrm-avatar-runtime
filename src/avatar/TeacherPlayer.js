@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { asset } from '../asset.js';
 
 /**
  * 老师模式：直接播放 SentiAvatar / SuSuInterActs 数据集输出的
@@ -209,7 +210,7 @@ export class TeacherPlayer {
     this.boneDepth = new Map(Object.keys(BONE_PARENT).map((b) => [b, depth(b)]));
   }
 
-  async loadIndex(url = '/teacher/index.json') {
+  async loadIndex(url = asset('teacher/index.json')) {
     if (this.clips.length) return this.clips;
     const res = await fetch(url);
     if (!res.ok) throw new Error(`老师数据索引加载失败：${res.status}`);
@@ -219,7 +220,7 @@ export class TeacherPlayer {
 
   async select(id) {
     const meta = (this.clips || []).find((c) => c.id === id);
-    const res = await fetch(`/teacher/${id}.json`);
+    const res = await fetch(asset(`teacher/${id}.json`));
     if (!res.ok) throw new Error(`片段加载失败：${res.status}`);
     const clip = await res.json();
     this.clip = clip;
@@ -235,7 +236,7 @@ export class TeacherPlayer {
       this.audio = null;
     }
     if (this.meta.wav) {
-      this.audio = new Audio(`/teacher/${this.meta.wav}`);
+      this.audio = new Audio(asset(`teacher/${this.meta.wav}`));
       this.audio.preload = 'auto';
       this.audio.loop = this.loop;
     }

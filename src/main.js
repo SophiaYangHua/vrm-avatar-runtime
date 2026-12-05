@@ -17,6 +17,7 @@ import { MixamoPlayer } from './avatar/MixamoPlayer.js';
 import { VrmaPlayer } from './avatar/VrmaPlayer.js';
 import { ACTIONS } from './avatar/MotionLibrary.js';
 import { initUI } from './ui.js';
+import { asset } from './asset.js';
 
 const canvas = document.getElementById('view');
 const loadingEl = document.getElementById('loading');
@@ -141,7 +142,7 @@ loader.register((parser) => new VRMLoaderPlugin(parser));
 loadingText.textContent = '正在加载 model.vrm …';
 
 loader.load(
-  '/model.vrm',
+  asset('model.vrm'),
   (gltf) => {
     try {
       vrm = gltf.userData.vrm;
