@@ -19,6 +19,10 @@ import { ACTIONS } from './avatar/MotionLibrary.js';
 import { initUI } from './ui.js';
 import { asset } from './asset.js';
 
+// 桌宠模式：?pet=1 时透明背景、隐藏全部界面，由桌面外壳负责窗口与拖拽
+const PET_MODE = new URLSearchParams(location.search).get('pet') === '1';
+if (PET_MODE) document.documentElement.classList.add('pet-mode');
+
 const canvas = document.getElementById('view');
 const loadingEl = document.getElementById('loading');
 const loadingText = document.getElementById('loading-text');
@@ -47,19 +51,19 @@ window.addEventListener('unhandledrejection', (e) => {
 
 /* ---------------- 渲染器 / 场景 ---------------- */
 const isMobileDevice = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || window.innerWidth < 768;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: PET_MODE, powerPreference: 'high-performance' });
 // 高分屏按 2 倍渲染会让填充率翻四倍；限制上限后画质几乎无差别，但流畅度明显提升
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileDevice ? 1.25 : 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.shadowMap.enabled = !isMobileDevice;
+renderer.shadowMap.enabled = !isMobileDevice && !PET_MODE;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.NeutralToneMapping ?? THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
-renderer.setClearColor(0x070a10, 1);
+renderer.setClearColor(0x070a10, PET_MODE ? 0 : 1);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0x070a10, 7, 16);
+if (!PET_MODE) scene.fog = new THREE.Fog(0x070a10, 7, 16);
 
 const camera = new THREE.PerspectiveCamera(32, window.innerWidth / window.innerHeight, 0.05, 60);
 camera.position.set(0.75, 1.42, -2.85);
@@ -72,13 +76,20 @@ controls.minDistance = 0.9;
 controls.maxDistance = 7;
 controls.maxPolarAngle = Math.PI * 0.56;
 controls.update();
+if (PET_MODE) {
+  // 桌宠窗口较窄，取景以全身为主，并关闭轨道控制（拖拽用于移动窗口）
+  camera.position.set(0.32, 1.22, -2.72);
+  controls.target.set(0, 0.86, 0);
+  controls.enabled = false;
+  controls.update();
+}
 
 /* ---------------- 灯光 / 舞台 ---------------- */
 scene.add(new THREE.HemisphereLight(0xbdd4ff, 0x1a2028, 1.5));
 
 const keyLight = new THREE.DirectionalLight(0xffffff, 2.3);
 keyLight.position.set(1.8, 3.6, -2.6);
-keyLight.castShadow = true;
+keyLight.castShadow = !PET_MODE;
 keyLight.shadow.mapSize.set(1024, 1024);
 keyLight.shadow.camera.near = 0.4;
 keyLight.shadow.camera.far = 12;
@@ -118,7 +129,13 @@ const ring = new THREE.Mesh(
 );
 ring.rotation.x = -Math.PI / 2;
 ring.position.y = 0.003;
-scene.add(ring);
+if (!PET_MODE) {
+  scene.add(ring);
+} else {
+  // 桌面宠物不需要地面与网格，保持窗口透明
+  scene.remove(ground);
+  scene.remove(grid);
+}
 
 /* ---------------- 状态 ---------------- */
 let vrm = null;
@@ -667,6 +684,63 @@ function onResize() {
 }
 
 window.addEventListener('resize', onResize);
+
+/* ---------------- 桌宠交互：拖拽窗口 + 右键菜单 ---------------- */
+function setupPetMode() {
+  const webview = window.chrome && window.chrome.webview;
+
+  const menu = document.createElement('div');
+  menu.id = 'pet-menu';
+  menu.innerHTML = '<button data-act="reset">回到右下角</button><button data-act="quit">退出桌宠</button>';
+  document.body.appendChild(menu);
+
+  let dragging = false;
+  let lastX = 0;
+  let lastY = 0;
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    dragging = true;
+    lastX = e.screenX;
+    lastY = e.screenY;
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* 忽略 */ }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!dragging || !webview) return;
+    const dx = e.screenX - lastX;
+    const dy = e.screenY - lastY;
+    if (!dx && !dy) return;
+    lastX = e.screenX;
+    lastY = e.screenY;
+    webview.postMessage({ type: 'pet-drag', dx, dy });
+  });
+
+  const endDrag = () => { dragging = false; };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('lostpointercapture', endDrag);
+
+  window.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    menu.style.left = `${e.clientX}px`;
+    menu.style.top = `${e.clientY}px`;
+    menu.classList.add('show');
+  });
+
+  window.addEventListener('pointerdown', (e) => {
+    if (!menu.contains(e.target)) menu.classList.remove('show');
+  });
+
+  menu.addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn || !webview) return;
+    menu.classList.remove('show');
+    webview.postMessage({ type: btn.dataset.act === 'quit' ? 'pet-quit' : 'pet-reset' });
+  });
+}
+if (PET_MODE) setupPetMode();
+
 animate();
 
 // 让外部脚本可以拿到 UI 同步钩子

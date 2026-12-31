@@ -758,6 +758,52 @@ body.hide-ui .hint-bar {
   display: none;
 }
 
+/* ---------- 桌宠模式（?pet=1）：透明背景、只留角色 ---------- */
+html.pet-mode,
+html.pet-mode body {
+  background: transparent !important;
+}
+html.pet-mode #app {
+  background: transparent;
+}
+html.pet-mode #app > *:not(#view) {
+  display: none !important;
+}
+html.pet-mode #view {
+  cursor: grab;
+}
+html.pet-mode #view:active {
+  cursor: grabbing;
+}
+
+#pet-menu {
+  position: fixed;
+  z-index: 9999;
+  display: none;
+  min-width: 132px;
+  padding: 6px;
+  border-radius: 10px;
+  background: rgba(18, 24, 34, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.4);
+  flex-direction: column;
+  gap: 2px;
+}
+#pet-menu.show { display: flex; }
+#pet-menu button {
+  padding: 7px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #e8eefb;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+#pet-menu button:hover {
+  background: rgba(110, 168, 255, 0.22);
+}
+
 @media (max-width: 1120px) {
   .panel-left { width: 300px; }
   .panel-right { width: 324px; }
