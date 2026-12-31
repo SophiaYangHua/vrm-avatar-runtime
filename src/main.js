@@ -779,22 +779,52 @@ function setupPetMode() {
       }
     });
   }
-  window.__PET_CONTROL = { runPetCommand, showBubble };
-
   let dragging = false;
+  let moved = false;
+  let downX = 0;
+  let downY = 0;
   let lastX = 0;
   let lastY = 0;
+  let reactTimer = 0;
+
+  // 点击互动：像 TRAE 宝一样给出回应动作 + 一句话
+  const PET_REACTIONS = [
+    { action: 'wave', text: '主人好呀～有事随时叫我' },
+    { action: 'nod', text: '嗯嗯，我在听呢' },
+    { action: 'clap', text: '嘿嘿，今天也要开心哦' },
+    { action: 'bow', text: '主人辛苦啦，记得休息一下' },
+    { action: 'point', text: '看这边！我一直在呢' },
+  ];
+  const petReact = (force) => {
+    if (!player) return;
+    const item = force || PET_REACTIONS[Math.floor(Math.random() * PET_REACTIONS.length)];
+    const actionId = item.action;
+    try { player.play(actionId); } catch { /* 动作不可用时只显示气泡 */ }
+    syncUIFromState();
+    showBubble(item.text, 4200);
+    clearTimeout(reactTimer);
+    reactTimer = setTimeout(() => {
+      if (player && player.currentId === actionId) player.play('idle', { fade: 0.4 });
+    }, 3600);
+  };
+
+  window.__PET_CONTROL = { runPetCommand, showBubble, petReact };
 
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     dragging = true;
+    moved = false;
+    downX = e.screenX;
+    downY = e.screenY;
     lastX = e.screenX;
     lastY = e.screenY;
     try { canvas.setPointerCapture(e.pointerId); } catch { /* 忽略 */ }
   });
 
   canvas.addEventListener('pointermove', (e) => {
-    if (!dragging || !webview) return;
+    if (!dragging) return;
+    if (!moved && (Math.abs(e.screenX - downX) > 5 || Math.abs(e.screenY - downY) > 5)) moved = true;
+    if (!moved || !webview) return;
     const dx = e.screenX - lastX;
     const dy = e.screenY - lastY;
     if (!dx && !dy) return;
@@ -803,10 +833,50 @@ function setupPetMode() {
     webview.postMessage({ type: 'pet-drag', dx, dy });
   });
 
-  const endDrag = () => { dragging = false; };
+  const endDrag = (e) => {
+    if (dragging && !moved && e && e.type === 'pointerup') petReact();
+    dragging = false;
+  };
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
   canvas.addEventListener('lostpointercapture', endDrag);
+
+  // 模型加载完后挂上互动反馈：思考 → 点头 → 回待机，并主动打招呼
+  const readyTimer = setInterval(() => {
+    if (!window.__APP_READY || !companion || !player) return;
+    clearInterval(readyTimer);
+
+    const prevStatus = companion.onStatus;
+    companion.onStatus = (state) => {
+      prevStatus?.(state);
+      if (state === 'thinking') {
+        companion.__petReplied = false;
+        showBubble('让我想想…', 1800);
+        if (player.currentId !== 'think') player.play('think', { fade: 0.25 });
+      } else if (state === 'ready' && player.currentId === 'think') {
+        player.play('idle', { fade: 0.3 });
+      }
+    };
+
+    const prevDelta = companion.onAssistantDelta;
+    companion.onAssistantDelta = (...args) => {
+      prevDelta?.(...args);
+      if (!companion.__petReplied) {
+        companion.__petReplied = true;
+        if (player.currentId !== 'nod') player.play('nod', { restart: true });
+      }
+    };
+
+    const prevDone = companion.onAssistantDone;
+    companion.onAssistantDone = (...args) => {
+      prevDone?.(...args);
+      if (player.currentId === 'nod') player.play('idle', { fade: 0.3 });
+    };
+
+    setTimeout(() => {
+      petReact({ action: 'wave', text: '主人好呀，我是小岚～有需要随时叫我' });
+    }, 600);
+  }, 300);
 
   window.addEventListener('contextmenu', (e) => {
     e.preventDefault();

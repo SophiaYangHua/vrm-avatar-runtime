@@ -6,6 +6,7 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -29,6 +30,37 @@ public sealed class PetForm : Form
     private readonly Dictionary<string, TaskCompletionSource<string>> pendingCommands = new();
     private TcpListener controlListener;
     private string distRoot = string.Empty;
+    private LlmOverride llmOverride;
+    private bool llmOverrideLoaded;
+
+    /// <summary>可选：publish\llm.json 里配置其它 OpenAI 兼容服务（不改代码即可换模型）。</summary>
+    private sealed class LlmOverride
+    {
+        public string UpstreamBase { get; set; }
+        public string ApiKey { get; set; }
+        public string Model { get; set; }
+    }
+
+    private LlmOverride LoadLlmOverride()
+    {
+        if (llmOverrideLoaded) return llmOverride;
+        llmOverrideLoaded = true;
+        try
+        {
+            string file = Path.Combine(AppContext.BaseDirectory, "llm.json");
+            if (File.Exists(file))
+            {
+                var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+                llmOverride = JsonSerializer.Deserialize<LlmOverride>(File.ReadAllText(file), options);
+                LogControl($"llm.json loaded base={llmOverride?.UpstreamBase} model={llmOverride?.Model}");
+            }
+        }
+        catch (Exception ex)
+        {
+            LogControl("llm.json ERR " + ex.Message);
+        }
+        return llmOverride;
+    }
 
     [DllImport("user32.dll")]
     private static extern int GetDpiForWindow(IntPtr hwnd);
@@ -183,16 +215,33 @@ public sealed class PetForm : Form
     {
         try
         {
-            string target = "https://api.deepseek.com" + path.Substring("/llm".Length);
-            LogControl($"llm {method} {path}");
-            using var request = new HttpRequestMessage(new HttpMethod(method), target);
-            if (!string.IsNullOrEmpty(body))
+            var cfg = LoadLlmOverride();
+            string upstream = "https://api.deepseek.com";
+            string auth = authorization;
+            string payloadBody = body;
+            if (cfg != null)
             {
-                request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+                if (!string.IsNullOrWhiteSpace(cfg.UpstreamBase)) upstream = cfg.UpstreamBase.TrimEnd('/');
+                if (!string.IsNullOrWhiteSpace(cfg.ApiKey)) auth = "Bearer " + cfg.ApiKey.Trim();
+                if (!string.IsNullOrWhiteSpace(cfg.Model) && !string.IsNullOrEmpty(payloadBody))
+                {
+                    payloadBody = Regex.Replace(
+                        payloadBody,
+                        "\"model\"\\s*:\\s*\"[^\"]*\"",
+                        $"\"model\":\"{cfg.Model.Trim()}\"");
+                }
             }
-            if (!string.IsNullOrEmpty(authorization))
+
+            string target = upstream + path.Substring("/llm".Length);
+            LogControl($"llm {method} {path} -> {upstream}");
+            using var request = new HttpRequestMessage(new HttpMethod(method), target);
+            if (!string.IsNullOrEmpty(payloadBody))
             {
-                request.Headers.TryAddWithoutValidation("Authorization", authorization);
+                request.Content = new StringContent(payloadBody, Encoding.UTF8, "application/json");
+            }
+            if (!string.IsNullOrEmpty(auth))
+            {
+                request.Headers.TryAddWithoutValidation("Authorization", auth);
             }
             using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
             byte[] payload = await response.Content.ReadAsByteArrayAsync();
