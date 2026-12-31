@@ -691,8 +691,95 @@ function setupPetMode() {
 
   const menu = document.createElement('div');
   menu.id = 'pet-menu';
-  menu.innerHTML = '<button data-act="reset">回到右下角</button><button data-act="quit">退出桌宠</button>';
+  menu.innerHTML =
+    '<button data-act="focus-chat">说句话</button>' +
+    '<button data-act="reset">回到右下角</button>' +
+    '<button data-act="quit">退出桌宠</button>';
   document.body.appendChild(menu);
+
+  const petInput = document.getElementById('chat-input');
+  if (petInput) petInput.placeholder = '和小岚说句话…';
+
+  const bubble = document.createElement('div');
+  bubble.id = 'pet-bubble';
+  document.body.appendChild(bubble);
+  let bubbleTimer = 0;
+  const showBubble = (text, ms = 5000) => {
+    bubble.textContent = String(text || '');
+    bubble.classList.add('show');
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(() => bubble.classList.remove('show'), ms);
+  };
+
+  /** 外部控制命令：say / chat / play / perform / stop */
+  const runPetCommand = async (action, text) => {
+    const input = String(text || '').trim();
+    if (action === 'say') {
+      if (!input) throw new Error('缺少 text');
+      if (!speech) throw new Error('模型还在加载');
+      showBubble(input, Math.max(3000, input.length * 220));
+      speech.resume?.();
+      speech.speak(input, { interrupt: true });
+      return { spoken: input };
+    }
+    if (action === 'chat') {
+      if (!input) throw new Error('缺少 text');
+      if (!companion) throw new Error('模型还在加载');
+      speech.resume?.();
+      const reply = await companion.send(input);
+      return { reply: reply || '' };
+    }
+    if (action === 'play') {
+      if (!input) throw new Error('缺少动作 id');
+      if (input === 'spin' || input === 'turnAround') {
+        if (!ai) throw new Error('模型还在加载');
+        const plan = ai.play(input);
+        return { played: input, frames: plan?.frames?.length || 0 };
+      }
+      if (!player) throw new Error('模型还在加载');
+      player.play(input);
+      syncUIFromState();
+      return { played: input };
+    }
+    if (action === 'perform') {
+      if (!input) throw new Error('缺少动作描述');
+      if (!ai) throw new Error('模型还在加载');
+      const plan = await ai.perform(input, { speak: false });
+      return { frames: plan?.frames?.length || 0 };
+    }
+    if (action === 'stop') {
+      companion?.stopSpeech?.();
+      ai?.stop?.();
+      return { stopped: true };
+    }
+    if (action === 'status') {
+      return {
+        ready: !!window.__APP_READY,
+        actions: player?.actions || [],
+        vrma: vrma ? vrma.list().map((c) => c.id) : [],
+      };
+    }
+    throw new Error(`未知命令：${action}`);
+  };
+
+  if (webview) {
+    webview.addEventListener('message', async (ev) => {
+      const msg = ev.data || {};
+      if (msg.type !== 'pet-command') return;
+      try {
+        const data = await runPetCommand(msg.action, msg.text);
+        webview.postMessage({ type: 'pet-result', id: msg.id, ok: true, data });
+      } catch (err) {
+        webview.postMessage({
+          type: 'pet-result',
+          id: msg.id,
+          ok: false,
+          error: String((err && err.message) || err),
+        });
+      }
+    });
+  }
+  window.__PET_CONTROL = { runPetCommand, showBubble };
 
   let dragging = false;
   let lastX = 0;
@@ -734,9 +821,15 @@ function setupPetMode() {
 
   menu.addEventListener('click', (e) => {
     const btn = e.target.closest('button');
-    if (!btn || !webview) return;
+    if (!btn) return;
     menu.classList.remove('show');
-    webview.postMessage({ type: btn.dataset.act === 'quit' ? 'pet-quit' : 'pet-reset' });
+    const act = btn.dataset.act;
+    if (act === 'focus-chat') {
+      document.getElementById('chat-input')?.focus();
+      return;
+    }
+    if (!webview) return;
+    webview.postMessage({ type: act === 'quit' ? 'pet-quit' : 'pet-reset' });
   });
 }
 if (PET_MODE) setupPetMode();
